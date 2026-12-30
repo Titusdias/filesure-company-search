@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Company search layout checks</title>
+<style>
+body{margin:0;font:14px system-ui;background:#ddd}
+iframe{border:0;vertical-align:top;height:940px}
+#checks{padding:6px;background:white}
+</style>
+<div id="checks">Running browser checks…</div>
+<iframe width="390" src="../" title="Mobile"></iframe>
+<iframe width="320" src="../" title="Narrow mobile"></iframe>
+<iframe width="820" src="../" title="Tablet"></iframe>
+<script>
+window.onload = async () => {
+  const checks = document.querySelector('#checks');
+  const errors = [];
+  let count = 0;
+  for (const frame of document.querySelectorAll('iframe')) {
+    const doc = frame.contentDocument;
+    const get = selector => doc.querySelector(selector);
+    const check = (pass, label) => {
+      if (!pass) errors.push(frame.title + ' ' + label);
+      count++;
+    };
+    const set = (field, value) => {
+      get(field).value = value;
+      get(field).dispatchEvent(new Event(field === '#q' ? 'input' : 'change'));
+    };
+    for (let i=0; i<100 && !get('.row'); i++) await new Promise(r => setTimeout(r,50));
+    await doc.fonts.ready;
+    check(get('#summary span')?.textContent === '600','data');
+    if (!get('.row')) continue;
+    check(doc.documentElement.scrollWidth <= Number(frame.width),'overflow');
+    set('#q','Manthan Logistics Pvt Ltd');
+    set('#state','Telangana');
+    set('#status','Active');
+    check(doc.querySelectorAll('.row').length === 2,'near twins');
+    get('.name').click();
+    check(get('dialog').open && get('dialog').textContent.includes('Harbourly'),'details');
+    get('.dismiss').click();
+    get('#reset').click();
+    set('#q','U16488TG1997PTC100686');
+    check(get('.row')?.dataset.cin === 'U16488TG1997PTC100685','CIN typo');
+    set('#q','x'.repeat(10000));
+    check(get('.empty')?.textContent.includes('too long'),'long input');
+    get('.empty button').click();
+    set('#q','zzzzzzz');
+    check(get('.empty')?.textContent.includes('No companies'),'no results');
+    get('#reset').click();
+    get('[data-page="2"]').click();
+    check(get('[aria-current]').textContent === '2','pagination');
+    set('#status','Under Liquidation');
+    check(get('.badge')?.textContent === 'Under Liquidation','status');
+    get('#reset').click();
+    frame.contentWindow.scrollTo(0,0);
+  }
+  window.scrollTo(0,0);
+  checks.textContent = errors.length ? errors.join(', ') : count + ' checks passed';
+};
+</script>

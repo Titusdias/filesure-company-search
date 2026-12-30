@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Search a fictional directory of 600 Indian companies by current or former name, CIN, state and status.">
+  <title>Company search · FileSure</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="preload" as="font" type="font/woff2" href="assets/inter.woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+    <symbol id="status-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.2c-1 .6-1.6 1-1.6 2.2M12 17h.01"/></symbol>
+    <symbol id="sort" viewBox="0 0 24 24"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+  <header><div class="wrap top">
+    <a class="brand" href="./" aria-label="FileSure home"><img src="assets/mark.svg" alt="">FILESURE</a>
+    <nav aria-label="Directory tools">
+      <button id="saved" aria-pressed="false"><svg><use href="#bookmark"/></svg>Saved <span id="saved-count">0</span></button>
+      <button id="tips"><svg><use href="#help"/></svg><span>Search tips</span></button>
+    </nav>
+  </div></header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap intro">
+        <h1 id="title">Company search</h1>
+        <p>Find Indian companies by name, former name or CIN.</p>
+        <form role="search" id="form" autocomplete="off">
+          <label class="query">
+            <svg><use href="#search"/></svg>
+            <input id="q" type="search" placeholder="Enter company name or CIN" aria-label="Company name, former name or company number (CIN)" spellcheck="false" aria-keyshortcuts="/">
+            <kbd>/</kbd>
+          </label>
+          <label class="select">
+            <svg><use href="#pin"/></svg>
+            <select id="state" aria-label="State"><option value="">All states</option></select>
+            <svg><use href="#down"/></svg>
+          </label>
+          <label class="select">
+            <svg><use href="#status-icon"/></svg>
+            <select id="status" aria-label="Status"><option value="">All statuses</option></select>
+            <svg><use href="#down"/></svg>
+          </label>
+          <button class="primary" type="submit">Search</button>
+        </form>
+      </div>
+    </section>
+    <section class="wrap directory" aria-label="Company results">
+      <div class="toolbar">
+        <h2 aria-live="polite" tabindex="-1" id="summary">Loading companies…</h2>
+        <button id="reset" class="link" hidden>Clear all</button>
+        <label class="select sort">
+          <svg><use href="#sort"/></svg>
+          <select id="order" aria-label="Sort companies">
+            <option value="relevance">Relevance</option>
+            <option value="name">Name A–Z</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="capital">Highest capital</option>
+          </select>
+          <svg><use href="#down"/></svg>
+        </label>
+      </div>
+      <noscript>Enable JavaScript to search the company directory.</noscript>
+      <div id="results"></div>
+      <nav id="pages" aria-label="Result pages"></nav>
+    </section>
+  </main>
+  <footer>FileSure &nbsp;·&nbsp; Demo directory of 600 fictional companies</footer>
+  <dialog aria-labelledby="dialog-title">
+    <button class="icon dismiss" aria-label="Close dialog"><svg><use href="#close"/></svg></button>
+    <div id="content"></div>
+  </dialog>
+  <div role="status" id="toast"></div>
+</body>
+</html>
