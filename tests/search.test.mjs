@@ -41,7 +41,7 @@ test('punctuation, short forms, partial names, swaps, insertions and omissions',
 
 test('typo in a former name is explained and the matching record survives filters', () => {
   const matches = find('Everlien Foods Private Limited', { state:'West Bengal', status:'Active' });
-  assert.ok(matches.some(hit => hit.byFormer && hit.company.name === 'Quillon Agro India Private Limited'));
+  assert.ok(matches.some(hit => hit.match.field === 'former' && hit.match.kind === 'approximate' && hit.company.name === 'Quillon Agro India Private Limited'));
 });
 
 test('state and status narrow the same-name results without collapsing records', () => {
@@ -53,7 +53,44 @@ test('state and status narrow the same-name results without collapsing records',
 
 test('empty, invalid and very long input', () => {
   assert.equal(find('   ').length,600);
-  for (const text of ['*','zzzzzz','unrelated company', 'x'.repeat(10000)]) assert.equal(find(text).length,0);
+  for (const text of ['1','a','*','zzzzzz','unrelated company', 'x'.repeat(10000)]) assert.equal(find(text).length,0);
+});
+
+test('joined names with missing and extra letters reach the right sector', () => {
+  for (const text of ['Bluepekinfra','BluepeakxInfra','BluepaekInfra']) {
+    const hits = find(text);
+    assert.equal(hits.length, 3);
+    assert.ok(hits.every(h => h.company.name.startsWith('Bluepeak Infra') && h.match.kind === 'approximate'));
+  }
+});
+
+test('prefer fewer extra words and the requested legal form after a typo', () => {
+  const hits = names('Kaveriya Tradng Pvt Ltd');
+  assert.deepEqual(hits.slice(0,5), Array(5).fill('Kaveriya Trading Private Limited'));
+  assert.equal(hits[5], 'Kaveriya Trading India Private Limited');
+  assert.equal(names('Manthan Logistcs Ltd')[0], 'Manthan Logistics Limited');
+});
+
+test('exact current, exact former and broader names keep distinct reasons', () => {
+  const hits = find('Harbourly Electricals Private Limited');
+  assert.deepEqual(hits[0].match, {field:'name',kind:'exact'});
+  assert.deepEqual(hits[1].match, {field:'former',kind:'exact'});
+  assert.equal(hits[3].match.kind,'words');
+  assert.ok(hits[1].score < hits[3].score);
+});
+
+test('CIN explanations distinguish exact, partial and uncertain matches', () => {
+  const cin = rows[0].cin;
+  assert.deepEqual(find(cin)[0].match, {field:'cin',kind:'exact'});
+  assert.equal(find(cin.slice(0,12))[0].match.kind, 'partial');
+  assert.equal(find(cin.slice(0,20)+'X')[0].match.kind, 'approximate');
+  assert.equal(find(cin.slice(0,19)+'XX').length, 0);
+});
+
+test('ampersand and and normalize alike without changing displayed names', () => {
+  assert.equal(find('&%$#').length, 0);
+  const fixture = parseCompanies(csv.replace('Chandika Textiles','Chandika & Textiles'));
+  assert.equal(search(fixture, {text:'chandika and textiles'})[0].company.name, 'Chandika & Textiles Private Limited');
 });
 
 test('sort uses dates and numeric capital', () => {

@@ -10,6 +10,7 @@ iframe{border:0;vertical-align:top;height:940px}
 <iframe width="390" src="../" title="Mobile"></iframe>
 <iframe width="320" src="../" title="Narrow mobile"></iframe>
 <iframe width="820" src="../" title="Tablet"></iframe>
+<iframe width="1300" src="../" title="Desktop"></iframe>
 <script>
 window.onload = async () => {
   const checks = document.querySelector('#checks');
@@ -35,25 +36,78 @@ window.onload = async () => {
     set('#state','Telangana');
     set('#status','Active');
     check(doc.querySelectorAll('.row').length === 2,'near twins');
+    check(doc.documentElement.scrollWidth <= Number(frame.width), 'filtered layout');
+    check(doc.querySelectorAll('#chips button').length === 2,'compact filters');
+    const url = frame.contentWindow.location.href;
+    check(url.includes('state=Telangana') && url.includes('status=Active'), 'link filters');
+    get('#reset').click();
+    await new Promise(resolve => {
+      frame.contentWindow.addEventListener('hashchange', resolve, {once:true});
+      frame.contentWindow.location.href = url;
+    });
+    check(doc.querySelectorAll('.row').length === 2 && get('#state').value === 'Telangana', 'restore link');
+    const move = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+    move(get('#q'), 'ArrowDown');
+    check(doc.activeElement === get('.name'), 'keyboard first');
+    move(doc.activeElement, 'ArrowDown');
+    check(doc.activeElement === doc.querySelectorAll('.name')[1], 'keyboard next');
     get('.name').click();
     check(get('dialog').open && get('dialog').textContent.includes('Harbourly'),'details');
     get('.dismiss').click();
+    get('[data-remove="status"]').click();
+    check(get('#state').value === 'Telangana' && !get('#status').value, 'remove one filter');
+    get('#reset').click();
+    get('[data-query="Everline Foods"]').click();
+    check(get('.row small')?.textContent.includes('Formerly Everline Foods') && get('.row mark'), 'former highlight');
+    set('#state','Delhi');
+    check(get('.empty')?.textContent.includes('1 company matches'), 'filtered count');
+    set('#q','zzzzzzz');
+    check(get('.empty')?.textContent.includes('spelling'), 'unfiltered miss');
+    set('#q','1');
+    check(get('.empty')?.textContent.includes('Keep typing'), 'short input');
     get('#reset').click();
     set('#q','U16488TG1997PTC100686');
     check(get('.row')?.dataset.cin === 'U16488TG1997PTC100685','CIN typo');
+    check(get('.row .caution')?.textContent.includes('Verify'), 'CIN warning');
     set('#q','x'.repeat(10000));
     check(get('.empty')?.textContent.includes('too long'),'long input');
+    check(doc.documentElement.scrollWidth <= Number(frame.width), 'long input layout');
+    check(!frame.contentWindow.location.hash && get('#share').hidden,'long query omitted from URL');
     get('.empty button').click();
     set('#q','zzzzzzz');
     check(get('.empty')?.textContent.includes('No companies'),'no results');
     get('#reset').click();
     get('[data-page="2"]').click();
     check(get('[aria-current]').textContent === '2','pagination');
+    check(frame.contentWindow.location.hash.includes('page=2'),'page link');
+    set('#order','capital');
+    check(frame.contentWindow.location.hash.includes('sort=capital') && !frame.contentWindow.location.hash.includes('page=2'),'sort and reset page');
     set('#status','Under Liquidation');
     check(get('.badge')?.textContent === 'Under Liquidation','status');
+    check(doc.documentElement.scrollWidth <= Number(frame.width), 'long status layout');
     get('#reset').click();
     frame.contentWindow.scrollTo(0,0);
   }
+  // Simulate a truncated download in an isolated frame, then let retry fetch the real file.
+  const fixture = document.createElement('iframe');
+  fixture.hidden = true;
+  const html = await (await fetch('../')).text();
+  const stub = '<base href="../"><script>const originalFetch=window.fetch; window.fetch=async (...args)=>{window.fetch=originalFetch;const r=await originalFetch(...args);return new Response((await r.text()).split("\\n").slice(0,2).join("\\n"))};<\/script>';
+  fixture.srcdoc = html.replace('<head>','<head>'+stub);
+  document.body.append(fixture);
+  const waitFor = async selector => {
+    for (let i=0;i<100;i++) {
+      const el = fixture.contentDocument?.querySelector(selector);
+      if (el) return el;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  };
+  const retry = await waitFor('[data-action=retry]');
+  count += 2;
+  if (!retry) errors.push('truncated data');
+  retry?.click();
+  if (!(await waitFor('.row'))) errors.push('retry');
+  fixture.remove();
   window.scrollTo(0,0);
   checks.textContent = errors.length ? errors.join(', ') : count + ' checks passed';
 };

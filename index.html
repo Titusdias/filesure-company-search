@@ -21,6 +21,7 @@
     <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.4 9a2.7 2.7 0 1 1 4.2 2.2c-1 .6-1.6 1-1.6 2.2M12 17h.01"/></symbol>
     <symbol id="sort" viewBox="0 0 24 24"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-2 3-3a4.95 4.95 0 0 1 7 7l-3 3m-5 3-3 3a4.95 4.95 0 0 1-7-7l3-3"/></symbol>
     <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
   </svg>
   <header><div class="wrap top">
@@ -54,11 +55,17 @@
           <button class="primary" type="submit">Search</button>
         </form>
       </div>
+      <div class="wrap examples">
+        <span>Try</span>
+        <button data-query="Bluepeak Infra">Bluepeak Infra</button>
+        <button data-query="Everline Foods">Everline Foods</button>
+        <button data-query="U16488TG1997PTC100685">U16488TG1997PTC100685</button>
+      </div>
     </section>
     <section class="wrap directory" aria-label="Company results">
       <div class="toolbar">
         <h2 aria-live="polite" tabindex="-1" id="summary">Loading companies…</h2>
-        <button id="reset" class="link" hidden>Clear all</button>
+        <button id="share" class="link" aria-label="Copy search link" title="Copy search link" hidden><svg><use href="#link"/></svg><span>Copy link</span></button>
         <label class="select sort">
           <svg><use href="#sort"/></svg>
           <select id="order" aria-label="Sort companies">
@@ -70,6 +77,10 @@
           </select>
           <svg><use href="#down"/></svg>
         </label>
+      </div>
+      <div id="refine" hidden>
+        <div id="chips"></div>
+        <button id="reset" class="link">Clear all</button>
       </div>
       <noscript>Enable JavaScript to search the company directory.</noscript>
       <div id="results"></div>

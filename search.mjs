@@ -18,8 +18,10 @@ export function parseCompanies(csv) {
   });
 }
 
-function nameKey(text) {
+export function nameKey(text) {
+  if (!/[a-z0-9]/i.test(text)) return { words: [], flat: '' };
   const normalized = text.toLowerCase()
+    .replaceAll('&', ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\bpvt\b/g, 'private').replace(/\bltd\b/g, 'limited').trim();
   return { words: normalized.split(' '), flat: normalized.replaceAll(' ', '') };
@@ -51,7 +53,8 @@ function wordCost(q, word) {
   if (word === q) return 0;
   if (word.startsWith(q)) return 2;
   if (q.length >= 3 && word.includes(q)) return 4;
-  if (q.length >= 4 && close(q, word, q.length >= 8 ? 2 : 1)) return 20;
+  if (q.length >= 4 && close(q, word, 1)) return 20;
+  if (q.length >= 8 && close(q, word, 2)) return 24;
   return MISS;
 }
 
@@ -59,21 +62,30 @@ function nameCost(query, key, costsFor) {
   if (query.flat === key.flat) return 0;
   if (key.flat.startsWith(query.flat)) return 1;
   if (query.flat.length >= 3 && key.flat.includes(query.flat)) return 5;
-  // Match out-of-order words once each, so repeated words cannot inflate relevance.
+
+  // A joined name can lose or gain one character. Compare against complete
+  // word boundaries so a deletion does not also truncate the last word.
+  if (query.words.length === 1 && query.flat.length >= 6) {
+    let prefix = '';
+    for (const word of key.words) {
+      prefix += word;
+      if (prefix.length > query.flat.length + 1) break;
+      if (close(query.flat, prefix, 1)) return 26;
+    }
+  }
+  if (query.words.length > key.words.length) return MISS;
   const available = [...key.words];
   let cost = 6;
   for (const q of query.words) {
     const costs = available.map(word => costsFor(q, word));
     const min = Math.min(...costs);
-    if (min === MISS) {
-      // Covers joined words with a typo, e.g. "bluepekinfra".
-      const prefix = key.flat.slice(0, query.flat.length);
-      return query.flat.length >= 5 && close(query.flat, prefix, 1) ? 30 : MISS;
-    }
+    if (min === MISS) return MISS;
     available.splice(costs.indexOf(min), 1);
     cost += min;
   }
-  return cost;
+  // Prefer the same legal form and fewer extra words when tokens match.
+  if (query.words.includes('limited') && available.includes('private')) cost += 2;
+  return cost + available.length;
 }
 
 function cinCost(q, cin) {
@@ -81,6 +93,13 @@ function cinCost(q, cin) {
   if (cin.includes(q)) return 2;
   if (q.length >= 20 && close(q, cin, 1)) return 20;
   return MISS;
+}
+
+function reason(field, cost) {
+  if (cost === 0) return { field, kind:'exact' };
+  if (field === 'cin') return { field, kind:cost === 2 ? 'partial' : 'approximate' };
+  const kind = cost === 1 ? 'prefix' : cost === 5 ? 'partial' : cost >= 26 ? 'approximate' : 'words';
+  return { field, kind };
 }
 
 const order = {
@@ -95,7 +114,7 @@ export function search(companies, { text = '', state, status, sort = 'relevance'
   text = text.trim();
   if (text.length > 120) return [];
   const query = nameKey(text);
-  if (text && !query.flat) return [];
+  if (text && query.flat.length < 2) return [];
   const number = query.flat.toUpperCase();
   const hasDigits = /\d/.test(number);
   // Full CINs have many digits, whereas none of these company names have any.
@@ -110,17 +129,18 @@ export function search(companies, { text = '', state, status, sort = 'relevance'
   const hits = [];
   for (const company of companies) {
     if ((state && company.state !== state) || (status && company.status !== status)) continue;
-    let score = 0, byFormer = false;
+    let score = 0, match = null;
     if (text) {
       const current = idOnly ? MISS : nameCost(query, company.current, costsFor);
       const previous = !idOnly && company.previous ? nameCost(query, company.previous, costsFor) : MISS;
       const id = hasDigits ? cinCost(number, company.cin) : MISS;
       score = Math.min(id, current, previous);
       if (score === MISS) continue;
-      byFormer = previous < current && previous < id;
-      if (byFormer) score += 0.5;
+      const field = score === id ? 'cin' : score === current ? 'name' : 'former';
+      match = reason(field, score);
+      if (field === 'former') score += 0.5;
     }
-    hits.push({ company, score, byFormer });
+    hits.push({ company, score, match });
   }
   return hits.sort(order[sort]);
 }

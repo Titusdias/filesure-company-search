@@ -1,4 +1,4 @@
-import { parseCompanies, search } from './search.mjs';
+import { parseCompanies, search, nameKey } from './search.mjs';
 
 const $ = selector => document.querySelector(selector);
 const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -33,8 +33,9 @@ function logo(c) {
 function badge(c) {
   return `<span class="badge" data-status="${esc(c.status)}">${esc(c.status)}</span>`;
 }
-function number(c) {
-  return `<span class="cin">${c.cin}<button class="icon" data-copy="${c.cin}" title="Copy CIN" aria-label="Copy CIN ${c.cin}">${icon('copy')}</button></span>`;
+function number(c, match) {
+  const label = match?.field === 'cin' ? highlight(c.cin, match) : c.cin;
+  return `<span class="cin"><span>${label}</span><button class="icon" data-copy="${c.cin}" title="Copy CIN" aria-label="Copy CIN ${c.cin}">${icon('copy')}</button></span>`;
 }
 function bookmark(c, large = false) {
   const on = saved.has(c.cin);
@@ -42,13 +43,46 @@ function bookmark(c, large = false) {
     title="${on ? 'Remove from saved' : 'Save company'}" aria-label="Save ${esc(c.name)} ${c.cin}">${icon('bookmark')}${large ? on ? 'Saved' : 'Save company' : ''}</button>`;
 }
 
-function row({ company: c, byFormer, score }) {
+function highlight(value, match) {
+  if (!match) return esc(value);
+  const { words, flat } = nameKey(q.value);
+  if (match.field === 'cin') {
+    const start = value.indexOf(flat.toUpperCase());
+    if (start < 0) return esc(value);
+    return value.slice(0,start) + '<mark>' + value.slice(start,start+flat.length) + '</mark>' + value.slice(start+flat.length);
+  }
+  if (match.kind === 'exact') return `<mark>${esc(value)}</mark>`;
+  // Escape each piece independently. No user text is interpreted as a pattern or markup.
+  return value.split(/([a-z0-9]+)/i).map(part => {
+    const key = nameKey(part).flat;
+    if (!key) return esc(part);
+    const matches = words.some(w => w.length >= 2 && (key.includes(w) || w.includes(key)));
+    return matches ? `<mark>${esc(part)}</mark>` : esc(part);
+  }).join('');
+}
+
+function explanation(c, match) {
+  if (!match) return '';
+  const near = match.kind === 'approximate';
+  if (match.field === 'cin') {
+    if (near) return '<small class="caution">Close CIN match · Verify the number</small>';
+    return `<small>${match.kind === 'exact' ? 'Exact' : 'Partial'} CIN match</small>`;
+  }
+  if (match.field === 'former') {
+    return `<small>${near ? 'Close match · ' : ''}Formerly ${highlight(c.former, match)}</small>`;
+  }
+  if (near) return '<small>Close name match</small>';
+  if (match.kind === 'exact') return '<small>Registered name match</small>';
+  if (match.kind === 'words') return '<small>Matching name terms</small>';
+  return '';
+}
+
+function row({ company: c, match }) {
   return `<li class="grid row" data-cin="${c.cin}">
     <div class="identity">${logo(c)}<div>
-      <button class="name" data-open="${c.cin}">${esc(c.name)}</button>
-      ${byFormer ? `<small>Formerly ${esc(c.former)}</small>` : ''}
-      ${score >= 20 ? '<small>Close match</small>' : ''}
-      ${number(c)}
+      <button class="name" data-open="${c.cin}" aria-haspopup="dialog">${match?.field === 'name' ? highlight(c.name, match) : esc(c.name)}</button>
+      ${explanation(c, match)}
+      ${number(c, match)}
     </div></div>
     <span class="location">${esc(c.state)}</span>
     <span class="date">${date(c)}</span>
@@ -58,7 +92,8 @@ function row({ company: c, byFormer, score }) {
   </li>`;
 }
 
-function empty(text, filtered) {
+function empty(text, filtered, source) {
+  const outside = filtered ? search(source, {text}).length : 0;
   let title = 'No companies found', tip = 'Check the spelling or try part of the name or CIN.';
   let action = 'Clear search', id = 'clear';
   if (savedOnly && !saved.size) {
@@ -69,8 +104,12 @@ function empty(text, filtered) {
   } else if (text.length > 120) {
     title = 'That search is too long';
     tip = 'Try a shorter name or CIN, up to 120 characters.';
-  } else if (filtered) {
-    tip = 'Try removing the state and status filters to widen your search.';
+  } else if (text && nameKey(text).flat.length < 2) {
+    title = 'Keep typing';
+    tip = 'Enter at least two letters or digits from the name or CIN.';
+  } else if (outside) {
+    title = 'No matches with these filters';
+    tip = `${outside} ${outside === 1 ? 'company matches' : 'companies match'} your search without filters.`;
     action = 'Clear filters';
     id = 'filters';
   } else if (savedOnly) {
@@ -113,12 +152,20 @@ function render(nextPage = 1) {
   $('#summary').innerHTML = `${heading} <span>${hits.length}</span>`;
   $('#saved-count').textContent = saved.size;
   $('#saved').setAttribute('aria-pressed', savedOnly);
-  $('#reset').hidden = !(text || filtered);
+  $('#refine').hidden = !(text || filtered);
+  const chips = filtered ? [state, status] : [q];
+  $('#chips').innerHTML = chips.filter(input => input.value.trim()).map(input => {
+    const value = input.value.trim();
+    const label = value.length > 27 ? value.slice(0,26)+'…' : value;
+    return `<button data-remove="${input.id}" aria-label="Remove ${esc(label)}">${esc(label)}${icon('close')}</button>`;
+  }).join('');
+  $('#share').hidden = savedOnly || text.length > 120 || !(text || filtered || page > 1 || $('#order').value !== 'relevance');
   $('.sort').hidden = hits.length < 2;
   $('#results').innerHTML = hits.length ? `<div class="records">
     <div class="grid columns" aria-hidden="true"><span>Company name</span><span>State</span><span>Incorporated</span><span>Paid-up capital</span><span>Status</span></div>
-    <ul>${hits.slice((page-1)*perPage, page*perPage).map(row).join('')}</ul></div>` : empty(text, filtered);
+    <ul>${hits.slice((page-1)*perPage, page*perPage).map(row).join('')}</ul></div>` : empty(text, filtered, source);
   $('#pages').innerHTML = pagination(hits.length);
+  updateLink(text);
 }
 
 function showDetails(c) {
@@ -131,6 +178,49 @@ function showDetails(c) {
     ${bookmark(c, true)}`;
   dialog.showModal();
 }
+
+// Keep the query in a fragment, out of requests to the static host.
+function updateLink(text) {
+  const params = new URLSearchParams();
+  if (!savedOnly) {
+    if (text && text.length <= 120) params.set('q', text);
+    if (state.value) params.set('state', state.value);
+    if (status.value) params.set('status', status.value);
+    if ($('#order').value !== 'relevance') params.set('sort', $('#order').value);
+    if (page > 1) params.set('page', page);
+  }
+  const hash = params.size ? '#' + params : '';
+  if (location.hash !== hash) {
+    try {
+      history.replaceState(null, '', location.pathname + location.search + hash);
+    } catch {
+      // Some browsers limit how often a page can write to history.
+      $('#share').hidden = true;
+    }
+  }
+}
+
+function restoreLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  savedOnly = false;
+  q.value = params.get('q') || '';
+  for (const [select,key] of [[state,'state'], [status,'status'], [$('#order'),'sort']]) {
+    const value = params.get(key);
+    if (Array.from(select.options).some(option => option.value === value)) select.value = value;
+    else select.selectedIndex = 0;
+  }
+  const requested = Number(params.get('page'));
+  render(Number.isSafeInteger(requested) && requested > 0 ? requested : 1);
+}
+window.addEventListener('hashchange', restoreLink);
+$('#share').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    announce('Search link copied');
+  } catch {
+    announce('Copy the search link from the address bar.');
+  }
+};
 
 function toggleSave(cin) {
   const on = !saved.has(cin);
@@ -155,7 +245,7 @@ async function copy(cin, button) {
     setTimeout(() => button.innerHTML = icon('copy'), 1500);
   } catch {
     const range = document.createRange();
-    range.selectNodeContents(button.parentElement.firstChild);
+    range.selectNodeContents(button.previousElementSibling);
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(range);
     announce('CIN selected. Use your device’s copy command.');
@@ -181,25 +271,41 @@ $('#tips').onclick = () => {
   $('#content').innerHTML = `<h2 id="dialog-title">Search tips</h2>
     <p>Try a current or former name. Short forms like Pvt Ltd work too.</p>
     <button class="example" data-query="Manthan Logistics">${icon('search')}Manthan Logistics</button>
-    <p>A spelling mistake? Look for “Close match” and compare the state and incorporation date.</p>
+    <p>For close matches, compare the CIN, state and incorporation date.</p>
     <button class="example" data-query="Bluepek Infra">${icon('search')}Bluepek Infra</button>
     <p>Use a Corporate Identification Number (CIN) to identify one company. A partial number also works.</p>
-    <button class="example" data-query="U16488TG1997PTC100685">${icon('search')}U16488TG1997PTC100685</button>`;
+    <button class="example" data-query="U16488TG1997PTC100685">${icon('search')}U16488TG1997PTC100685</button>
+    <p>Press / to focus search. Use ↓ and ↑ to move between results, Enter to open a company and Esc to close.</p>`;
   dialog.showModal();
 };
 $('.dismiss').onclick = () => dialog.close();
 dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
 document.addEventListener('keydown', e => {
-  if (e.key === '/' && !dialog.open && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.matches('input,select')) {
+  if (dialog.open || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.target === q || e.target.matches('.name'))) {
+    const names = [...document.querySelectorAll('.name')];
+    const index = names.indexOf(e.target);
+    const next = index + (e.key === 'ArrowDown' ? 1 : -1);
+    if (next < -1 || next >= names.length) return;
+    e.preventDefault();
+    (names[next] || q).focus();
+  }
+  if (e.key === '/' && !e.target.matches('input,select')) {
     e.preventDefault();
     q.focus();
   }
 });
 document.addEventListener('click', e => {
   const button = e.target.closest('button');
-  const { save, copy:cin, page:next, action, query } = button?.dataset || {};
+  const { save, copy:cin, page:next, action, query, remove } = button?.dataset || {};
   const row = e.target.closest('[data-cin]');
-  if (save) toggleSave(save);
+  if (remove) {
+    const field = document.getElementById(remove);
+    field.value = '';
+    render();
+    field.focus();
+  }
+  else if (save) toggleSave(save);
   else if (cin) copy(cin, button);
   else if (row && (button || !window.getSelection().toString())) showDetails(companies.find(c => c.cin === row.dataset.cin));
   else if (next) {
@@ -207,11 +313,12 @@ document.addEventListener('click', e => {
     $('#summary').focus({ preventScroll:true });
     $('.directory').scrollIntoView();
   } else if (query) {
-    dialog.close();
+    if (dialog.open) dialog.close();
     savedOnly = false;
     reset();
     q.value = query;
     render();
+    q.focus();
   } else if (action) {
     if (action === 'retry') return load();
     if (action === 'browse' || action === 'all') savedOnly = false;
@@ -224,16 +331,22 @@ document.addEventListener('click', e => {
 });
 
 async function load() {
+  $('#summary').textContent = 'Loading companies…';
+  $('#results').replaceChildren();
+  $('.sort').hidden = true;
   try {
     const response = await fetch('./companies.csv');
     if (!response.ok) throw Error('HTTP ' + response.status);
-    companies = parseCompanies(await response.text());
+    const parsed = parseCompanies(await response.text());
+    if (parsed.length !== 600) throw Error('Incomplete directory');
+    companies = parsed;
     saved = new Set(companies.filter(c => saved.has(c.cin)).map(c => c.cin));
     for (const field of [state, status]) {
       const values = new Set(companies.map(c => c[field.id]));
       for (const value of [...values].sort()) field.add(new Option(value, value));
     }
-    render();
+    if (location.hash) restoreLink();
+    else render();
   } catch (error) {
     console.error(error);
     $('#summary').textContent = 'Directory unavailable';
