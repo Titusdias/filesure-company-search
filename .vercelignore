@@ -1,0 +1,12 @@
+.local/
+.git/
+.vercel/
+.env*
+node_modules/
+ai-chats/
+tests/
+serve.mjs
+README.md
+AUDIT.md
+*.log
+.DS_Store

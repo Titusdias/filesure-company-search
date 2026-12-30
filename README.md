@@ -1,10 +1,10 @@
 # Company search
 
-[Open the live demo](https://filesure-company-search-td.titusdias26.chatgpt.site/)
+[Open the live demo](undefined/)
 
 A responsive FileSure demo for searching 600 fictional Indian company records. Search runs in the browser. The directory comes from the supplied `companies.csv` and bookmarks stay on the device.
 
-Try a [misspelled former name](https://filesure-company-search-td.titusdias26.chatgpt.site/#q=Everlien+Foods), [two same-name companies in Telangana](https://filesure-company-search-td.titusdias26.chatgpt.site/#q=Manthan+Logistics+Pvt+Ltd&state=Telangana&status=Active) or [a CIN with one wrong digit](https://filesure-company-search-td.titusdias26.chatgpt.site/#q=U16488TG1997PTC100686).
+Try a [misspelled former name](undefined/#q=Everlien+Foods), [two same-name companies in Telangana](undefined/#q=Manthan+Logistics+Pvt+Ltd&state=Telangana&status=Active) or [a CIN with one wrong digit](undefined/#q=U16488TG1997PTC100686).
 
 Press `/` to focus search. Use the arrow keys to move between names, Enter to view details and Escape to close. Copy link preserves query, filters, sort and page in the URL fragment. Saved lists stay private to the browser.
 
