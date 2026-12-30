@@ -24,3 +24,13 @@ The benchmark tracks a **specific originating CIN**, even when the query alone i
 ## Baseline
 
 On Node v24.13.1, 1,481 of 1,920 target records ranked first, 1,857 appeared in the first five, and 1,860 appeared anywhere. All 40 state/status intersections matched an independent filter and all 25 negative queries returned zero hits. Median search time was 3.11 ms and the 95th percentile was 7.99 ms on this machine. Timing excludes fetching, parsing and rendering.
+
+## Changes and verification
+
+Commit `956e065` compares joined names at complete word boundaries and penalizes unmatched terms. It also returns structured match reasons, flags approximate CINs, shows the number of matches outside a filter, adds keyboard navigation and stores shareable search state in the URL fragment.
+
+The first benchmark run after the changes exposed a new false positive. Expanding an ampersand before checking the input turned `&%$#` into “and”, which matched Chandika. The engine now rejects punctuation-only input before expanding abbreviations. The regression test covers both the invalid string and an ampersand in a company name.
+
+The final run found all 1,920 targets. Of those, 1,539 were first and 1,919 were in the first five. The sixth-place target was `U80190KA2024PTC165760` for `KavriyaTrading`. All six results share the same normalized brand and sector. The [benchmark table](README.md#measured-results) shows results by query family.
+
+All 13 Node tests and 106 browser checks passed. The latter included the 320, 390, 820 and 1,300 pixel layouts and a simulated truncated download followed by a successful retry. These checks used browser viewports. Physical devices and screen readers were outside this audit.
