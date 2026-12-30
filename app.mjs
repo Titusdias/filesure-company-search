@@ -1,4 +1,4 @@
-import { parseCompanies, search, nameKey } from './search.mjs';
+import { parseCompanies, search, nameKey } from './search.mjs?v=956e065';
 
 const $ = selector => document.querySelector(selector);
 const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${name}"/></svg>`;
