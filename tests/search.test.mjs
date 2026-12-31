@@ -101,3 +101,51 @@ test('sort uses dates and numeric capital', () => {
     assert.ok(rich[i-1].company.capital >= rich[i].company.capital);
   }
 });
+
+test('pasted CIN labels preserve exact and approximate number matching', () => {
+  const {cin} = rows[0];
+  for (const label of ['CIN: ', 'cin - ', 'CIN No. ']) {
+    const top = find(label + cin)[0];
+    assert.equal(top?.company.cin, cin);
+    assert.deepEqual(top.match, {field:'cin', kind:'exact'});
+  }
+  assert.equal(find('CIN: ' + cin.slice(0,-1) + 'X')[0]?.match.kind, 'approximate');
+  assert.equal(find('CIN: ' + cin.slice(0,-2) + 'XX').length, 0);
+});
+
+test('joined legal suffixes work on current and former names', () => {
+  for (const suffix of ['PvtLtd', 'PrivateLtd', 'PvtLimited', 'Pvt.Ltd.']) {
+    const text = 'Manthan Logistics ' + suffix;
+    assert.deepEqual(names(text), names('Manthan Logistics Private Limited'), text);
+    assert.equal(find('Everline Foods ' + suffix)[0]?.match.field, 'former');
+  }
+  assert.equal(find('BluepeakInfraPvtLtd')[0]?.company.name, 'Bluepeak Infra Private Limited');
+});
+
+test('typos in short or joined words retain the intended record', () => {
+  for (const [text,name] of [
+    ['Quillon Ago India', 'Quillon Agro India Private Limited'],
+    ['Manthan Logistics Pvt Ldt', 'Manthan Logistics Private Limited'],
+    ['BluepekInfra Private Limited', 'Bluepeak Infra Private Limited'],
+    ['Blue peak infro','Bluepeak Infra India Limited']
+  ]) {
+    const hit = find(text).find(h => h.company.name === name);
+    assert.equal(hit?.match.kind, 'approximate', text);
+  }
+  assert.equal(find('ago').length, 0);
+  assert.equal(find('Quillon xyz').length, 0);
+});
+
+test('short prefixes cannot consume a token needed by a more specific term', () => {
+  assert.deepEqual(names('Bluepeak i infra'), names('Bluepeak infra i'));
+  assert.ok(names('Bluepeak i infra').includes('Bluepeak Infra India Limited'));
+  assert.ok(names('Bluepeak i infra').every(name => name.includes('India')));
+  assert.equal(find('Bluepeak x').length, 0);
+});
+
+test('reject impossible dates and corrupt amounts during loading', () => {
+  for (const date of ['2023-02-29', '2023-13-10', '2023-01-00']) {
+    assert.throws(() => parseCompanies(csv.replace(rows[0].date, date)));
+  }
+  assert.throws(() => parseCompanies(csv.replace(String(rows[0].capital), '9'.repeat(400))));
+});

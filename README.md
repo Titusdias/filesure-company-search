@@ -1,10 +1,10 @@
 # Company search
 
-[Open the live demo](undefined/)
+[Open the live demo](https://filesure-company-search-xi.vercel.app/)
 
 A responsive FileSure demo for searching 600 fictional Indian company records. Search runs in the browser. The directory comes from the supplied `companies.csv` and bookmarks stay on the device.
 
-Try a [misspelled former name](undefined/#q=Everlien+Foods), [two same-name companies in Telangana](undefined/#q=Manthan+Logistics+Pvt+Ltd&state=Telangana&status=Active) or [a CIN with one wrong digit](undefined/#q=U16488TG1997PTC100686).
+Try a [misspelled former name](https://filesure-company-search-xi.vercel.app/#q=Everlien+Foods), [two same-name companies in Telangana](https://filesure-company-search-xi.vercel.app/#q=Manthan+Logistics+Pvt+Ltd&state=Telangana&status=Active) or [a CIN with one wrong digit](https://filesure-company-search-xi.vercel.app/#q=U16488TG1997PTC100686).
 
 Press `/` to focus search. Use the arrow keys to move between names, Enter to view details and Escape to close. Copy link preserves query, filters, sort and page in the URL fragment. Saved lists stay private to the browser.
 
@@ -24,7 +24,7 @@ Open [the directory](http://127.0.0.1:4173/). A local HTTP server is needed for 
 
 ## Check the behaviour
 
-Run `node --test tests/search.test.mjs` for 13 regression tests. With the server running, open [browser checks](http://127.0.0.1:4173/tests/browser.html) for 106 checks across widths of 320, 390, 820 and 1,300 pixels. These exercise keyboard navigation, search links, filters, sorting, long input, details, pagination and recovery from an intentionally truncated CSV. The simulated failure logs an expected “Incomplete directory” error.
+Run `node --test tests/search.test.mjs` for 18 regression tests. With the server running, open [browser checks](http://127.0.0.1:4173/tests/browser.html) for 128 checks across widths of 320, 390, 820 and 1,300 pixels. These exercise keyboard navigation, search links, filters, sorting, long input, details, pagination, restoring a search after visiting Saved, simulated bookmark changes from another tab and recovery from an intentionally truncated CSV. The simulated failure logs an expected “Incomplete directory” error.
 
 | Try | Expected result |
 | --- | --- |
@@ -57,7 +57,7 @@ flowchart TD
 - `app.mjs` fetches the CSV once, builds the filters from the actual values and renders ten records per page. It handles sorting, bookmarks, copying a CIN and recovering from loading errors.
 - `search.mjs` validates the file, prepares keys for current and former names, then applies state and status before scoring matches. The CIN identifies a record because many names repeat.
 - Search ignores case, punctuation and spacing. It expands Pvt and Ltd and treats an ampersand as “and” within a name. Exact normalized matches come before prefixes, word matches and approximate matches. Current names win equivalent matches. Unmatched extra words lower the rank for token searches. The file order breaks remaining ties.
-- Bounded edit distance counts a swapped pair as one edit. Words of four or more characters allow one edit, words of eight or more allow two. Short queries favour literal matches. Full or nearly full CINs allow one edit. Partial numbers use substring matching. A close match is labelled so users can verify the CIN.
+- Bounded edit distance counts a swapped pair as one edit. Words of four or more characters allow one edit, words of eight or more allow two. Three-letter words allow a single edit within a longer query. Joined suffixes such as `PvtLtd` expand to `Private Limited`. Full or nearly full CINs allow one edit, including when pasted with a `CIN:` label. Partial numbers use substring matching. A close match is labelled so users can verify the CIN.
 - The search scans the directory on every change and caches repeated word comparisons for that query. This keeps the implementation small for 600 rows. A larger registry would need a server-side index and paginated API.
 
 ## Measured results
@@ -80,7 +80,7 @@ Run `node tests/benchmark.mjs`. The benchmark uses 1,920 deterministic query and
 
 All target records were retrieved after the changes. The original search missed 60. Both runs passed all 40 filter checks and returned no results on the 25 negative controls. These controls measure false positives on those specific queries only.
 
-The revised engine took a median of 1.50 ms per search and 3.86 ms at the 95th percentile in one local Node.js v24.13.1 run. This excludes network, parsing and DOM rendering. Timings vary with machine load.
+The revised engine took a median of 1.70 ms per search and 2.65 ms at the 95th percentile in one local Node.js v24.13.1 run. This excludes network, parsing and DOM rendering. Timings vary with machine load.
 
 ## Limits and hosting
 

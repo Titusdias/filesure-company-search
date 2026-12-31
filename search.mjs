@@ -8,8 +8,11 @@ export function parseCompanies(csv) {
   return lines.map((line, i) => {
     const fields = line.split(',');
     const [cin, name, former, state, date, status, capital] = fields;
+    const day = Date.parse(date);
     if (fields.length !== 7 || !/^[A-Z0-9]{21}$/.test(cin) || ids.has(cin) ||
-        !name || !state || !status || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d+$/.test(capital)) {
+        !name.trim() || !state.trim() || !status.trim() ||
+        !Number.isFinite(day) || new Date(day).toISOString().slice(0,10) !== date ||
+        !/^\d+$/.test(capital) || !Number.isSafeInteger(Number(capital))) {
       throw Error('Invalid or duplicate record at row ' + (i + 2));
     }
     ids.add(cin);
@@ -21,7 +24,9 @@ export function parseCompanies(csv) {
 export function nameKey(text) {
   if (!/[a-z0-9]/i.test(text)) return { words: [], flat: '' };
   const normalized = text.toLowerCase()
+    .replace(/^\s*cin\b(?:\s+no\b)?[^a-z0-9]+(?=[a-z]?\d)/, '')
     .replaceAll('&', ' and ')
+    .replace(/(?:private|pvt)(?:limited|ltd)\b/g, ' private limited')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\bpvt\b/g, 'private').replace(/\bltd\b/g, 'limited').trim();
   return { words: normalized.split(' '), flat: normalized.replaceAll(' ', '') };
@@ -49,10 +54,15 @@ function close(a, b, limit) {
 }
 
 const MISS = Infinity;
-function wordCost(q, word) {
+function wordCost(q, word, multiWord) {
   if (word === q) return 0;
   if (word.startsWith(q)) return 2;
   if (q.length >= 3 && word.includes(q)) return 4;
+  // Allow one missing letter in Agro or a swapped abbreviation only in context.
+  if (multiWord && q.length === 3) {
+    const short = word === 'private' ? 'pvt' : word === 'limited' ? 'ltd' : word;
+    if (close(q, short, 1)) return 20;
+  }
   if (q.length >= 4 && close(q, word, 1)) return 20;
   if (q.length >= 8 && close(q, word, 2)) return 24;
   return MISS;
@@ -63,9 +73,11 @@ function nameCost(query, key, costsFor) {
   if (key.flat.startsWith(query.flat)) return 1;
   if (query.flat.length >= 3 && key.flat.includes(query.flat)) return 5;
 
-  // A joined name can lose or gain one character. Compare against complete
-  // word boundaries so a deletion does not also truncate the last word.
-  if (query.words.length === 1 && query.flat.length >= 6) {
+  const cost = tokenCost(query, key, costsFor);
+  if (cost !== MISS) return cost;
+  // Also handle a space added or omitted alongside a spelling mistake.
+  // Compare complete prefixes, so a deletion doesn't truncate the last word.
+  if (query.flat.length >= 6 && query.words.every(w => w.length > 1)) {
     let prefix = '';
     for (const word of key.words) {
       prefix += word;
@@ -73,19 +85,35 @@ function nameCost(query, key, costsFor) {
       if (close(query.flat, prefix, 1)) return 26;
     }
   }
-  if (query.words.length > key.words.length) return MISS;
-  const available = [...key.words];
-  let cost = 6;
-  for (const q of query.words) {
-    const costs = available.map(word => costsFor(q, word));
-    const min = Math.min(...costs);
-    if (min === MISS) return MISS;
-    available.splice(costs.indexOf(min), 1);
-    cost += min;
+  return MISS;
+}
+
+// Match each query term to a different word. In "i infra", the short prefix
+// can match both India and Infra. Greedily choosing Infra loses a valid result.
+function tokenCost(query, key, costsFor) {
+  const extra = key.words.length - query.words.length;
+  if (extra < 0) return MISS;
+  const used = new Set();
+  let best = MISS;
+  function visit(index, cost) {
+    if (cost >= best) return;
+    if (index === query.words.length) {
+      const privateIndex = key.words.indexOf('private');
+      const unusedPrivate = query.words.includes('limited') && privateIndex >= 0 && !used.has(privateIndex);
+      best = Math.min(best, cost + (unusedPrivate ? 2 : 0));
+      return;
+    }
+    for (let i = 0; i < key.words.length; i++) {
+      if (used.has(i)) continue;
+      const step = costsFor(query.words[index], key.words[i]);
+      if (step === MISS) continue;
+      used.add(i);
+      visit(index + 1, cost + step);
+      used.delete(i);
+    }
   }
-  // Prefer the same legal form and fewer extra words when tokens match.
-  if (query.words.includes('limited') && available.includes('private')) cost += 2;
-  return cost + available.length;
+  visit(0, 6 + extra);
+  return best;
 }
 
 function cinCost(q, cin) {
@@ -123,7 +151,7 @@ export function search(companies, { text = '', state, status, sort = 'relevance'
   const cache = new Map();
   function costsFor(q, word) {
     const key = q + ':' + word;
-    if (!cache.has(key)) cache.set(key, wordCost(q, word));
+    if (!cache.has(key)) cache.set(key, wordCost(q, word, query.words.length > 1));
     return cache.get(key);
   }
   const hits = [];

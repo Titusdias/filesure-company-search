@@ -40,6 +40,10 @@ window.onload = async () => {
     check(doc.querySelectorAll('#chips button').length === 2,'compact filters');
     const url = frame.contentWindow.location.href;
     check(url.includes('state=Telangana') && url.includes('status=Active'), 'link filters');
+    get('#saved').click();
+    check(get('#saved').getAttribute('aria-pressed') === 'true' && get('#share').hidden, 'private saved view');
+    get('#saved').click();
+    check(frame.contentWindow.location.href === url && doc.querySelectorAll('.row').length === 2, 'restore after Saved');
     get('#reset').click();
     await new Promise(resolve => {
       frame.contentWindow.addEventListener('hashchange', resolve, {once:true});
@@ -66,6 +70,8 @@ window.onload = async () => {
     set('#q','1');
     check(get('.empty')?.textContent.includes('Keep typing'), 'short input');
     get('#reset').click();
+    set('#q','CIN: U16488TG1997PTC100685');
+    check(get('.row')?.dataset.cin === 'U16488TG1997PTC100685' && get('.cin mark'), 'labelled CIN');
     set('#q','U16488TG1997PTC100686');
     check(get('.row')?.dataset.cin === 'U16488TG1997PTC100685','CIN typo');
     check(get('.row .caution')?.textContent.includes('Verify'), 'CIN warning');
@@ -82,6 +88,10 @@ window.onload = async () => {
     check(frame.contentWindow.location.hash.includes('page=2'),'page link');
     set('#order','capital');
     check(frame.contentWindow.location.hash.includes('sort=capital') && !frame.contentWindow.location.hash.includes('page=2'),'sort and reset page');
+    get('[data-page="2"]').click();
+    get('#saved').click();
+    get('#saved').click();
+    check(get('#order').value === 'capital' && get('[aria-current]')?.textContent === '2', 'restore page and sort');
     set('#status','Under Liquidation');
     check(get('.badge')?.textContent === 'Under Liquidation','status');
     check(doc.documentElement.scrollWidth <= Number(frame.width), 'long status layout');
@@ -90,10 +100,12 @@ window.onload = async () => {
   }
   // Simulate a truncated download in an isolated frame, then let retry fetch the real file.
   const fixture = document.createElement('iframe');
-  fixture.hidden = true;
+  fixture.style.cssText = 'position:absolute;left:-3000px;top:0';
   const html = await (await fetch('../')).text();
   const stub = '<base href="../"><script>const originalFetch=window.fetch; window.fetch=async (...args)=>{window.fetch=originalFetch;const r=await originalFetch(...args);return new Response((await r.text()).split("\\n").slice(0,2).join("\\n"))};<\/script>';
-  fixture.srcdoc = html.replace('<head>','<head>'+stub);
+  // Exercise bookmarks without reading or writing the tester's saved list.
+  const storage = '<script>const data=new Map(); Object.defineProperty(window,"localStorage",{value:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}});<\/script>';
+  fixture.srcdoc = html.replace('<head>','<head>'+stub+storage);
   document.body.append(fixture);
   const waitFor = async selector => {
     for (let i=0;i<100;i++) {
@@ -107,6 +119,36 @@ window.onload = async () => {
   if (!retry) errors.push('truncated data');
   retry?.click();
   if (!(await waitFor('.row'))) errors.push('retry');
+  else {
+    const win = fixture.contentWindow, doc = fixture.contentDocument;
+    const first = doc.querySelector('.name');
+    first.focus();
+    first.click();
+    doc.querySelector('dialog .save').click();
+    const closed = new Promise(resolve => doc.querySelector('dialog').addEventListener('close', resolve, {once:true}));
+    doc.querySelector('.dismiss').click();
+    await closed;
+    count += 6;
+    if (doc.activeElement !== doc.querySelector('.name')) errors.push('focus after saving in details');
+    if (doc.querySelector('#saved-count').textContent !== '1') errors.push('save from details');
+    const key = 'filesure.saved.v1';
+    const ids = Array.from(doc.querySelectorAll('.row'), row => row.dataset.cin);
+    win.localStorage.setItem(key, JSON.stringify(ids.slice(0,2)));
+    win.dispatchEvent(new win.StorageEvent('storage', {key}));
+    if (doc.querySelector('#saved-count').textContent !== '2') errors.push('bookmark sync');
+    win.localStorage.setItem(key, JSON.stringify(ids.slice(0,3)));
+    doc.querySelector('.save').click();
+    const saved = JSON.parse(win.localStorage.getItem(key));
+    if (saved.length !== 2 || !saved.includes(ids[1]) || !saved.includes(ids[2])) errors.push('lost concurrent bookmarks');
+    doc.querySelector('[data-page="2"]').click();
+    doc.querySelector('#saved').click();
+    win.localStorage.setItem(key, '[]');
+    win.dispatchEvent(new win.StorageEvent('storage', {key}));
+    const browse = doc.querySelector('[data-action=browse]');
+    if (!browse) errors.push('empty after clearing saved in another tab');
+    browse?.click();
+    if (doc.querySelector('[aria-current]')?.textContent !== '2') errors.push('browse restores page');
+  }
   fixture.remove();
   window.scrollTo(0,0);
   checks.textContent = errors.length ? errors.join(', ') : count + ' checks passed';

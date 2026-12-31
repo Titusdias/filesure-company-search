@@ -1,4 +1,4 @@
-import { parseCompanies, search, nameKey } from './search.mjs?v=956e065';
+import { parseCompanies, search, nameKey } from './search.mjs?v=2';
 
 const $ = selector => document.querySelector(selector);
 const icon = (name, cls = '') => `<svg class="${cls}" aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -12,10 +12,16 @@ const perPage = 10;
 const storageKey = 'filesure.saved.v1';
 const q = $('#q'), state = $('#state'), status = $('#status'), dialog = $('dialog');
 let companies = [], page = 1, savedOnly = false, saved = new Set(), timer;
-try {
-  const data = JSON.parse(localStorage.getItem(storageKey));
-  if (Array.isArray(data)) saved = new Set(data);
-} catch { /* Bookmarks stay in memory when storage is blocked. */ }
+let memoryOnly = false, directoryView, detailCin;
+
+function readSaved() {
+  if (memoryOnly) return;
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey));
+    const ids = new Set(Array.isArray(data) ? data : []);
+    saved = new Set(companies.filter(c => ids.has(c.cin)).map(c => c.cin));
+  } catch { /* Keep the in-memory list if browser storage is unavailable. */ }
+}
 
 function announce(message) {
   clearTimeout(timer);
@@ -40,7 +46,7 @@ function number(c, match) {
 function bookmark(c, large = false) {
   const on = saved.has(c.cin);
   return `<button class="${large ? 'primary' : 'icon'} save" data-save="${c.cin}" aria-pressed="${on}"
-    title="${on ? 'Remove from saved' : 'Save company'}" aria-label="Save ${esc(c.name)} ${c.cin}">${icon('bookmark')}${large ? on ? 'Saved' : 'Save company' : ''}</button>`;
+    title="${on ? 'Remove from saved' : 'Save company'}" aria-label="Save ${esc(c.name)} ${c.cin}">${icon('bookmark')}${large ? '<span>' + (on ? 'Saved' : 'Save company') + '</span>' : ''}</button>`;
 }
 
 function highlight(value, match) {
@@ -169,6 +175,7 @@ function render(nextPage = 1) {
 }
 
 function showDetails(c) {
+  detailCin = c.cin;
   $('#content').innerHTML = `${logo(c)}
     <h2 id="dialog-title">${esc(c.name)}</h2>
     ${c.former ? `<p>Formerly ${esc(c.former)}</p>` : ''}
@@ -178,6 +185,12 @@ function showDetails(c) {
     ${bookmark(c, true)}`;
   dialog.showModal();
 }
+dialog.addEventListener('close', () => {
+  if (!detailCin || dialog.open) return;
+  // Removing a saved company can replace the row that opened the dialog.
+  ($(`[data-open="${detailCin}"]`) || $('#summary')).focus({preventScroll:true});
+  detailCin = null;
+});
 
 // Keep the query in a fragment, out of requests to the static host.
 function updateLink(text) {
@@ -200,8 +213,7 @@ function updateLink(text) {
   }
 }
 
-function restoreLink() {
-  const params = new URLSearchParams(location.hash.slice(1));
+function restoreDirectory(params) {
   savedOnly = false;
   q.value = params.get('q') || '';
   for (const [select,key] of [[state,'state'], [status,'status'], [$('#order'),'sort']]) {
@@ -211,6 +223,9 @@ function restoreLink() {
   }
   const requested = Number(params.get('page'));
   render(Number.isSafeInteger(requested) && requested > 0 ? requested : 1);
+}
+function restoreLink() {
+  restoreDirectory(new URLSearchParams(location.hash.slice(1)));
 }
 window.addEventListener('hashchange', restoreLink);
 $('#share').onclick = async () => {
@@ -222,19 +237,44 @@ $('#share').onclick = async () => {
   }
 };
 
+function refreshBookmarks() {
+  if (savedOnly) {
+    const focused = document.activeElement.closest('[data-cin]');
+    const action = document.activeElement.dataset.save ? 'save' : 'open';
+    render(page);
+    if (focused) ($(`[data-${action}="${focused.dataset.cin}"]`) || $('#summary')).focus({preventScroll:true});
+  }
+  $('#saved-count').textContent = saved.size;
+  for (const button of document.querySelectorAll('[data-save]')) {
+    const on = saved.has(button.dataset.save);
+    button.setAttribute('aria-pressed', on);
+    button.title = on ? 'Remove from saved' : 'Save company';
+    const label = button.querySelector('span');
+    if (label) label.textContent = on ? 'Saved' : 'Save company';
+  }
+}
+
+window.addEventListener('storage', event => {
+  if (memoryOnly || !companies.length || (event.key !== storageKey && event.key !== null)) return;
+  readSaved();
+  refreshBookmarks();
+});
+
 function toggleSave(cin) {
   const on = !saved.has(cin);
+  // Another tab may have written to storage before its event reaches this tab.
+  readSaved();
   if (on) saved.add(cin);
   else saved.delete(cin);
   try {
     localStorage.setItem(storageKey, JSON.stringify([...saved]));
+    memoryOnly = false;
     announce(on ? 'Company saved' : 'Removed from saved');
-  } catch { announce('Changes will only last for this visit.'); }
-  const inDialog = dialog.open;
-  render(page);
-  if (inDialog) showDetails(companies.find(c => c.cin === cin));
-  const target = (inDialog ? dialog : $('#results')).querySelector(`[data-save="${cin}"]`);
-  (target || $('#summary')).focus({ preventScroll:true });
+  } catch {
+    memoryOnly = true;
+    announce('Changes will only last for this visit.');
+  }
+  refreshBookmarks();
 }
 
 async function copy(cin, button) {
@@ -266,7 +306,14 @@ $('#form').addEventListener('submit', event => {
 q.addEventListener('input', () => render());
 for (const field of [state, status, $('#order')]) field.addEventListener('change', () => render());
 $('#reset').onclick = () => { reset(); q.focus(); };
-$('#saved').onclick = () => { savedOnly = !savedOnly; reset(); };
+$('#saved').onclick = () => {
+  if (savedOnly) return restoreDirectory(directoryView);
+  directoryView = new URLSearchParams({
+    q:q.value, state:state.value, status:status.value, sort:$('#order').value, page
+  });
+  savedOnly = true;
+  reset();
+};
 $('#tips').onclick = () => {
   $('#content').innerHTML = `<h2 id="dialog-title">Search tips</h2>
     <p>Try a current or former name. Short forms like Pvt Ltd work too.</p>
@@ -321,8 +368,12 @@ document.addEventListener('click', e => {
     q.focus();
   } else if (action) {
     if (action === 'retry') return load();
-    if (action === 'browse' || action === 'all') savedOnly = false;
-    if (action === 'browse') reset();
+    if (action === 'browse') {
+      restoreDirectory(directoryView);
+      q.focus();
+      return;
+    }
+    if (action === 'all') savedOnly = false;
     if (action === 'clear') q.value = '';
     if (action === 'filters') state.value = status.value = '';
     render();
@@ -340,7 +391,7 @@ async function load() {
     const parsed = parseCompanies(await response.text());
     if (parsed.length !== 600) throw Error('Incomplete directory');
     companies = parsed;
-    saved = new Set(companies.filter(c => saved.has(c.cin)).map(c => c.cin));
+    readSaved();
     for (const field of [state, status]) {
       const values = new Set(companies.map(c => c[field.id]));
       for (const value of [...values].sort()) field.add(new Option(value, value));
