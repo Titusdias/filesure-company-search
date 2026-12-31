@@ -8,6 +8,10 @@ Try a [misspelled former name](undefined/#q=Everlien+Foods), [two same-name comp
 
 Press `/` to focus search. Use the arrow keys to move between names, Enter to view details and Escape to close. Copy link preserves query, filters, sort and page in the URL fragment. Saved lists stay private to the browser.
 
+## Deployment
+
+Vercel tracks the `main` branch of [Titusdias/filesure-company-search](https://github.com/Titusdias/filesure-company-search). Pushes to `main` trigger a production deployment. To verify a release, compare the commit on GitHub with the commit shown in Vercel’s Deployments tab.
+
 ## Run locally
 
 Use Node.js 22 or later. No package install, build or API keys are needed.
