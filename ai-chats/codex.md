@@ -881,3 +881,126 @@ I’ll look for the original Codex session export, check that it contains the co
 ## Codex
 
 I found the original messages in Codex, including your full project brief and follow-up replies. I’ll preserve the wording, include the pasted text and both images, and check the published copy against the export. The chat contains expired sign-in links and local file paths. I found no active credentials.
+
+---
+
+## Codex
+
+I verified all 71 messages in the export against the original conversation, along with the pasted text and both images. The commit is ready locally. GitHub hasn’t confirmed the push yet, so I’ll check the remote branch directly.
+
+---
+
+## Codex
+
+✅ Exported and pushed the conversation to your public GitHub repository.
+
+- [View the Markdown chat export](https://github.com/Titusdias/filesure-company-search/blob/main/ai-chats/codex.md)
+- [View the ai-chats folder](https://github.com/Titusdias/filesure-company-search/tree/main/ai-chats)
+
+The export contains 71 original user and assistant messages, the pasted text, and both image attachments. I verified that the published files match the local export byte for byte.
+
+**Commit:** `0311e3f`
+
+---
+
+## User
+
+check for bugs and if u find any error then fix it 
+
+
+---
+
+## Codex
+
+I’ll check the search logic, browser interactions, and live deployment. If I find a bug, I’ll reproduce it, add a regression check, and verify the fix on Vercel.
+
+---
+
+## Codex
+
+The existing tests passed, but I reproduced several missed searches. `Manthan Logistics PvtLtd`, `Everline Foods PvtLtd`, and a valid number pasted with `CIN:` all returned zero results. I’ll add tests for those cases and for typos in short words.
+
+---
+
+## Codex
+
+The five new search and data checks now pass. I also found that all four demo links in the README point to `undefined/`. I’ll fix those and check whether opening Saved preserves the current search.
+
+---
+
+## Codex
+
+::browser-complete{title="Reproduced seven browser failures"}
+
+---
+
+## Codex
+
+I reproduced the same navigation bug at all four screen widths. Opening Saved and returning cleared the query and filters. I also confirmed that a stale tab could overwrite bookmarks from another tab, and saving from company details could lose keyboard focus. I’ll fix all three.
+
+---
+
+## Codex
+
+::browser-complete{title="Passed all 128 browser checks"}
+
+---
+
+## Codex
+
+All 128 browser checks and 18 regression tests pass locally. The benchmark found the intended company in all 1,920 cases, with one target ranking sixth. I’ll update the README, push the fixes, and verify the deployed site.
+
+---
+
+## Codex
+
+::browser-complete{title="Verified the live search fixes"}
+
+---
+
+## Codex
+
+**Bugs fixed, pushed to GitHub, and deployed to Vercel.**
+
+### Fixed issues
+- Missed searches involving `PvtLtd`, spelling mistakes and former company names.
+- Company numbers pasted with a `CIN:` prefix.
+- Search filters disappearing after opening Saved.
+- Bookmarks being overwritten across browser tabs.
+- Keyboard focus loss after saving a company.
+- Invalid CSV data handling and broken README links.
+
+### Test results
+
+| Check | Result |
+|---|---:|
+| Regression tests | ✅ 18/18 |
+| Browser checks | ✅ 128/128 |
+| Search benchmark | ✅ 1,920/1,920 |
+| Filter combinations | ✅ 40/40 |
+| Production deployment | ✅ Verified |
+
+One benchmark result ranked sixth. All others appeared within the top five.
+
+**[Live website](https://filesure-company-search-xi.vercel.app/) · [GitHub repository](https://github.com/Titusdias/filesure-company-search) · [Latest commit](https://github.com/Titusdias/filesure-company-search/commit/7994e71)**
+
+Automatic deployment is working correctly.
+
+---
+
+## User
+
+now update the ai-chats folder in my github repo with this entire chat unedited including the latest bug fixes
+
+
+---
+
+## Codex
+
+I’ll check how the existing export was made, then update it from the original conversation and verify that the bug-fix discussion is included before pushing to GitHub.
+
+---
+
+## Codex
+
+I found where the previous export ends. I’ll append the original messages from that point, including the bug reports, test results, and deployment confirmation, then compare the published Markdown with the local file.
